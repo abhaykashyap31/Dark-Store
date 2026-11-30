@@ -28,7 +28,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
   final _registerFormKey = GlobalKey<FormState>();
 
   final _loginEmail = TextEditingController();
-  final _loginPassword = TextEditingController(text: 'password');
+  final _loginPassword = TextEditingController();
 
   final _name = TextEditingController();
   final _registerEmail = TextEditingController();
@@ -195,12 +195,34 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                                   onSubmit: _register,
                                 ),
                         ),
-                        if (AppConfig.useMockApis && _tabs.index == 0) ...[
+                        if (_tabs.index == 0) ...[
+                          if (AppConfig.useMockApis) ...[
+                            const SizedBox(height: 16),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFF3E0),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: Colors.orange.shade200),
+                              ),
+                              child: Text(
+                                'Mock mode — not talking to the Gateway. '
+                                'Run with USE_MOCK_APIS=false for live data.',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: Colors.orange.shade900,
+                                ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 20),
                           Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'Demo accounts',
+                              AppConfig.useMockApis
+                                  ? 'Demo accounts (mock passwords)'
+                                  : 'Demo accounts (seeded backend)',
                               style: GoogleFonts.plusJakartaSans(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13,
@@ -212,7 +234,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              for (final account in AuthApiMock.demoAccounts)
+                              for (final account in AuthApiMock.demoAccountsFor(
+                                AppConfig.useMockApis,
+                              ))
                                 ActionChip(
                                   label: Text(account['role']!),
                                   onPressed: () => _fillDemo(account),

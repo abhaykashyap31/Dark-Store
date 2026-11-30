@@ -6,6 +6,7 @@ import '../../../core/constants/app_role.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/role_shell_scaffold.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../user/application/catalog_repository.dart';
 import '../application/manager_repository.dart';
 
 class ManagerHomeScreen extends ConsumerWidget {
@@ -15,6 +16,16 @@ class ManagerHomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).user;
     final storeId = ref.watch(managerStoreIdProvider);
+    final storesAsync = ref.watch(storesProvider);
+    final storeName = storesAsync.maybeWhen(
+      data: (stores) {
+        for (final store in stores) {
+          if (store.id == storeId) return store.name;
+        }
+        return null;
+      },
+      orElse: () => null,
+    );
 
     return RoleShellScaffold(
       role: AppRole.manager,
@@ -36,15 +47,21 @@ class ManagerHomeScreen extends ConsumerWidget {
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.storefront_outlined),
-                    title: const Text('Your darkstore'),
-                    subtitle: Text('storeId: $storeId'),
+                    title: Text(storeName ?? 'Your darkstore'),
+                    subtitle: Text(
+                      storeName == null
+                          ? 'storeId: $storeId'
+                          : 'Orders & stock for this store only · $storeId',
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
                 _NavCard(
                   icon: Icons.receipt_long_outlined,
                   title: 'Order queue',
-                  subtitle: 'Pick, pack, and assign riders',
+                  subtitle: storeName == null
+                      ? 'Pick, pack, and assign riders'
+                      : 'Orders placed at $storeName',
                   onTap: () => context.go('/manager/orders'),
                 ),
                 _NavCard(
@@ -62,7 +79,9 @@ class ManagerHomeScreen extends ConsumerWidget {
                 _NavCard(
                   icon: Icons.person_outline,
                   title: 'My profile',
-                  subtitle: 'Role MANAGER · store $storeId',
+                  subtitle: storeName == null
+                      ? 'Role MANAGER · store $storeId'
+                      : 'Role MANAGER · $storeName',
                   onTap: () => context.go('/manager/profile'),
                 ),
               ],

@@ -2,9 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/api_response.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/dio_error_mapper.dart';
-import '../../../core/network/api_response.dart';
 import '../../../shared/models/category.dart';
 import '../../../shared/models/product.dart';
 import '../../../shared/models/store.dart';
@@ -29,28 +29,90 @@ class CatalogRepository {
   Future<List<Category>> fetchCategories() async {
     try {
       final response = await _dio.get<dynamic>(ApiEndpoints.categories);
-      return parseObjectList(response.data).map(Category.fromJson).toList();
+      return parseObjectList(response.data)
+          .where((json) => json['active'] != false)
+          .map(Category.fromJson)
+          .toList();
     } on DioException catch (e) {
       throw mapDioError(e, fallback: 'Failed to load categories');
     }
   }
 
+  /// Live Inventory `/products` is catalog-only (basePrice, no stock).
+  /// Merge with `/inventory?storeId=` so customers see sellable priced stock
+  /// and can filter by category.
   Future<List<Product>> fetchProducts({
     required String storeId,
     String? categoryId,
     String? query,
   }) async {
     try {
-      final response = await _dio.get<dynamic>(
-        ApiEndpoints.products,
-        queryParameters: {
-          'storeId': storeId,
-          if (categoryId != null && categoryId.isNotEmpty)
-            'categoryId': categoryId,
-          if (query != null && query.isNotEmpty) 'q': query,
-        },
+      final catalogResponse = await _dio.get<dynamic>(ApiEndpoints.products);
+      final inventoryResponse = await _dio.get<dynamic>(
+        ApiEndpoints.inventory,
+        queryParameters: {'storeId': storeId},
       );
-      return parseObjectList(response.data).map(Product.fromJson).toList();
+
+      final catalog = parseObjectList(catalogResponse.data);
+      final stockByProduct = <String, Map<String, dynamic>>{};
+      for (final row in parseObjectList(inventoryResponse.data)) {
+        final productId = '${row['productId'] ?? ''}';
+        if (productId.isEmpty) continue;
+        // Only keep rows for the requested store when the API returns mixed.
+        final rowStoreId = '${row['storeId'] ?? storeId}';
+        if (rowStoreId != storeId) continue;
+        stockByProduct[productId] = row;
+      }
+
+      final q = query?.trim().toLowerCase() ?? '';
+      final products = <Product>[];
+      for (final item in catalog) {
+        if (item['active'] == false) continue;
+        final id = '${item['id'] ?? ''}';
+        final stock = stockByProduct[id];
+        // Only sell products that exist in this store's inventory.
+        if (stock == null) continue;
+
+        final category =
+            '${item['categoryId'] ?? item['category_id'] ?? ''}';
+        if (categoryId != null &&
+            categoryId.isNotEmpty &&
+            category != categoryId) {
+          continue;
+        }
+
+        final name = '${item['name'] ?? ''}';
+        final sku = '${item['sku'] ?? ''}';
+        if (q.isNotEmpty &&
+            !name.toLowerCase().contains(q) &&
+            !sku.toLowerCase().contains(q)) {
+          continue;
+        }
+
+        final available = (stock['available'] as num?)?.toInt() ??
+            (() {
+              final onHand = (stock['onHand'] as num?)?.toInt() ?? 0;
+              final reserved = (stock['reserved'] as num?)?.toInt() ?? 0;
+              return (onHand - reserved).clamp(0, onHand);
+            })();
+        final price = (stock['price'] as num?)?.toDouble() ??
+            (item['basePrice'] as num?)?.toDouble() ??
+            (item['base_price'] as num?)?.toDouble() ??
+            0;
+
+        products.add(
+          Product.fromJson({
+            ...item,
+            'price': price,
+            'stockQty': available,
+            'available': available,
+            'inStock': available > 0,
+          }),
+        );
+      }
+
+      products.sort((a, b) => a.name.compareTo(b.name));
+      return products;
     } on DioException catch (e) {
       throw mapDioError(e, fallback: 'Failed to load products');
     }
@@ -63,9 +125,39 @@ class CatalogRepository {
     try {
       final response = await _dio.get<Map<String, dynamic>>(
         ApiEndpoints.product(productId),
-        queryParameters: {'storeId': storeId},
       );
-      return Product.fromJson(response.data!);
+      final item = Map<String, dynamic>.from(response.data ?? const {});
+
+      Map<String, dynamic>? stock;
+      try {
+        final inventoryResponse = await _dio.get<dynamic>(
+          ApiEndpoints.inventory,
+          queryParameters: {'storeId': storeId},
+        );
+        for (final row in parseObjectList(inventoryResponse.data)) {
+          if ('${row['productId']}' == productId &&
+              '${row['storeId'] ?? storeId}' == storeId) {
+            stock = row;
+            break;
+          }
+        }
+      } on DioException {
+        // Fall back to catalog-only fields.
+      }
+
+      if (stock != null) {
+        final available = (stock['available'] as num?)?.toInt() ?? 0;
+        item['price'] = stock['price'] ?? item['basePrice'] ?? item['price'];
+        item['stockQty'] = available;
+        item['available'] = available;
+        item['inStock'] = available > 0;
+      } else {
+        item['price'] = item['price'] ?? item['basePrice'] ?? 0;
+        item['stockQty'] = item['stockQty'] ?? 0;
+        item['inStock'] = item['inStock'] ?? false;
+      }
+
+      return Product.fromJson(item);
     } on DioException catch (e) {
       throw mapDioError(e, fallback: 'Failed to load product');
     }

@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/api_response.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../shared/models/app_user.dart';
 import '../../../shared/models/inventory_item.dart';
@@ -19,16 +21,14 @@ class ManagerRepository {
     String? status,
   }) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
+      final response = await _dio.get<dynamic>(
         ApiEndpoints.managerOrders,
         queryParameters: {
-          'storeId': storeId,
-          'status': ?status,
+          if (AppConfig.useMockApis) 'storeId': storeId,
+          if (status != null && status.isNotEmpty) 'status': status,
         },
       );
-      final items = (response.data?['items'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>();
-      return items.map(Order.fromJson).toList();
+      return parseObjectList(response.data).map(Order.fromJson).toList();
     } on DioException catch (e) {
       throw _error(e, 'Failed to load store orders');
     }
@@ -36,9 +36,11 @@ class ManagerRepository {
 
   Future<Order> fetchOrder(String orderId) async {
     try {
-      final response =
-          await _dio.get<Map<String, dynamic>>(ApiEndpoints.order(orderId));
-      return Order.fromJson(response.data!);
+      final path = AppConfig.useMockApis
+          ? ApiEndpoints.order(orderId)
+          : ApiEndpoints.managerOrder(orderId);
+      final response = await _dio.get<Map<String, dynamic>>(path);
+      return Order.fromJson(response.data ?? const {});
     } on DioException catch (e) {
       throw _error(e, 'Failed to load order');
     }
@@ -52,9 +54,11 @@ class ManagerRepository {
     try {
       final response = await _dio.patch<Map<String, dynamic>>(
         ApiEndpoints.managerOrderStatus(orderId),
-        data: {'status': toStatus, 'storeId': storeId},
+        data: AppConfig.useMockApis
+            ? {'status': toStatus, 'storeId': storeId}
+            : {'status': toStatus},
       );
-      return Order.fromJson(response.data!);
+      return Order.fromJson(response.data ?? const {});
     } on DioException catch (e) {
       throw _error(e, 'Failed to update order status');
     }
@@ -68,9 +72,11 @@ class ManagerRepository {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         ApiEndpoints.managerAssignRider(orderId),
-        data: {'storeId': storeId, 'riderId': riderId},
+        data: AppConfig.useMockApis
+            ? {'storeId': storeId, 'riderId': riderId}
+            : {'riderId': riderId},
       );
-      return Order.fromJson(response.data!);
+      return Order.fromJson(response.data ?? const {});
     } on DioException catch (e) {
       throw _error(e, 'Failed to assign rider');
     }
@@ -78,13 +84,18 @@ class ManagerRepository {
 
   Future<List<AppUser>> fetchStoreRiders(String storeId) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
+      final response = await _dio.get<dynamic>(
         ApiEndpoints.managerRiders,
         queryParameters: {'storeId': storeId},
       );
-      final items = (response.data?['items'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>();
-      return items.map(AppUser.fromJson).toList();
+      return parseObjectList(response.data)
+          .map(AppUser.fromJson)
+          .where((rider) => rider.active)
+          .where((rider) =>
+              storeId.isEmpty ||
+              rider.storeId == null ||
+              rider.storeId == storeId)
+          .toList();
     } on DioException catch (e) {
       throw _error(e, 'Failed to load riders');
     }
@@ -92,13 +103,24 @@ class ManagerRepository {
 
   Future<List<InventoryItem>> fetchInventory(String storeId) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
+      final inventoryResponse = await _dio.get<dynamic>(
         ApiEndpoints.inventory,
         queryParameters: {'storeId': storeId},
       );
-      final items = (response.data?['items'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>();
-      return items.map(InventoryItem.fromJson).toList();
+      final rows = parseObjectList(inventoryResponse.data);
+      if (rows.isEmpty) return const [];
+
+      final catalogById = await _productCatalogById();
+      return rows.map((row) {
+        final productId = '${row['productId'] ?? ''}';
+        final catalog = catalogById[productId];
+        return InventoryItem.fromJson({
+          ...row,
+          'name': catalog?['name'] ?? row['name'] ?? productId,
+          'sku': catalog?['sku'] ?? row['sku'],
+        });
+      }).toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
     } on DioException catch (e) {
       throw _error(e, 'Failed to load inventory');
     }
@@ -112,16 +134,40 @@ class ManagerRepository {
     int? lowStockThreshold,
   }) async {
     try {
-      final response = await _dio.put<Map<String, dynamic>>(
-        ApiEndpoints.inventoryProduct(productId),
-        data: {
+      final Map<String, dynamic> data;
+      final Response<Map<String, dynamic>> response;
+      if (AppConfig.useMockApis) {
+        data = {
           'storeId': storeId,
-          'price': ?price,
-          'stockQty': ?stockQty,
-          'lowStockThreshold': ?lowStockThreshold,
-        },
-      );
-      return InventoryItem.fromJson(response.data!);
+          if (price != null) 'price': price,
+          if (stockQty != null) 'stockQty': stockQty,
+          if (lowStockThreshold != null) 'lowStockThreshold': lowStockThreshold,
+        };
+        response = await _dio.put<Map<String, dynamic>>(
+          ApiEndpoints.inventoryProduct(productId),
+          data: data,
+        );
+      } else {
+        data = {
+          'storeId': storeId,
+          'productId': productId,
+          'price': price ?? 0,
+          'onHand': stockQty ?? 0,
+          'lowStockThreshold': lowStockThreshold ?? 10,
+        };
+        response = await _dio.put<Map<String, dynamic>>(
+          ApiEndpoints.inventory,
+          data: data,
+        );
+      }
+      final catalogById = await _productCatalogById();
+      final body = response.data ?? const <String, dynamic>{};
+      final catalog = catalogById[productId];
+      return InventoryItem.fromJson({
+        ...body,
+        'name': catalog?['name'] ?? body['name'] ?? productId,
+        'sku': catalog?['sku'] ?? body['sku'],
+      });
     } on DioException catch (e) {
       throw _error(e, 'Failed to update inventory');
     }
@@ -131,12 +177,29 @@ class ManagerRepository {
     String storeId,
   ) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        ApiEndpoints.inventoryAvailableProducts,
-        queryParameters: {'storeId': storeId},
-      );
-      return (response.data?['items'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>();
+      if (AppConfig.useMockApis) {
+        final response = await _dio.get<dynamic>(
+          ApiEndpoints.inventoryAvailableProducts,
+          queryParameters: {'storeId': storeId},
+        );
+        return parseObjectList(response.data);
+      }
+
+      final inventory = await fetchInventory(storeId);
+      final inStockIds = inventory.map((item) => item.productId).toSet();
+      final products = await _dio.get<dynamic>(ApiEndpoints.products);
+      return parseObjectList(products.data)
+          .where((p) => p['active'] != false)
+          .where((p) => !inStockIds.contains('${p['id']}'))
+          .map(
+            (p) => {
+              'productId': '${p['id']}',
+              'name': p['name'],
+              'sku': p['sku'],
+              'price': p['basePrice'] ?? p['price'] ?? 0,
+            },
+          )
+          .toList();
     } on DioException catch (e) {
       throw _error(e, 'Failed to load available products');
     }
@@ -152,19 +215,35 @@ class ManagerRepository {
     int lowStockThreshold = 10,
   }) async {
     try {
-      final response = await _dio.post<Map<String, dynamic>>(
-        ApiEndpoints.inventory,
-        data: {
-          'storeId': storeId,
-          'productId': ?productId,
-          'name': ?name,
-          'sku': ?sku,
-          'price': price,
-          'stockQty': stockQty,
-          'lowStockThreshold': lowStockThreshold,
-        },
+      if (AppConfig.useMockApis) {
+        final response = await _dio.post<Map<String, dynamic>>(
+          ApiEndpoints.inventory,
+          data: {
+            'storeId': storeId,
+            if (productId != null) 'productId': productId,
+            if (name != null) 'name': name,
+            if (sku != null) 'sku': sku,
+            'price': price,
+            'stockQty': stockQty,
+            'lowStockThreshold': lowStockThreshold,
+          },
+        );
+        return InventoryItem.fromJson(response.data ?? const {});
+      }
+
+      if (productId == null || productId.isEmpty) {
+        throw const ApiException(
+          message: 'Select a catalog product to add to this store',
+        );
+      }
+
+      return await updateInventory(
+        storeId: storeId,
+        productId: productId,
+        price: price,
+        stockQty: stockQty,
+        lowStockThreshold: lowStockThreshold,
       );
-      return InventoryItem.fromJson(response.data!);
     } on DioException catch (e) {
       throw _error(e, 'Failed to add inventory item');
     }
@@ -172,15 +251,40 @@ class ManagerRepository {
 
   Future<List<InventoryItem>> fetchAlerts(String storeId) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        ApiEndpoints.inventoryAlerts,
+      final response = await _dio.get<dynamic>(
+        AppConfig.useMockApis
+            ? ApiEndpoints.inventoryAlerts
+            : ApiEndpoints.inventoryLowStock,
         queryParameters: {'storeId': storeId},
       );
-      final items = (response.data?['items'] as List<dynamic>? ?? [])
-          .cast<Map<String, dynamic>>();
-      return items.map(InventoryItem.fromJson).toList();
+      final rows = parseObjectList(response.data);
+      final catalogById = await _productCatalogById();
+      return rows.map((row) {
+        final productId = '${row['productId'] ?? ''}';
+        final catalog = catalogById[productId];
+        return InventoryItem.fromJson({
+          ...row,
+          'name': catalog?['name'] ?? row['name'] ?? productId,
+          'sku': catalog?['sku'] ?? row['sku'],
+          'isLowStock': true,
+        });
+      }).toList();
     } on DioException catch (e) {
       throw _error(e, 'Failed to load low-stock alerts');
+    }
+  }
+
+  Future<Map<String, Map<String, dynamic>>> _productCatalogById() async {
+    try {
+      final response = await _dio.get<dynamic>(ApiEndpoints.products);
+      final map = <String, Map<String, dynamic>>{};
+      for (final item in parseObjectList(response.data)) {
+        final id = '${item['id'] ?? ''}';
+        if (id.isNotEmpty) map[id] = item;
+      }
+      return map;
+    } on DioException {
+      return const {};
     }
   }
 
@@ -208,7 +312,7 @@ final managerOrdersProvider =
     FutureProvider.autoDispose.family<List<Order>, String?>((ref, status) {
   final storeId = ref.watch(managerStoreIdProvider);
   if (storeId == null || storeId.isEmpty) {
-    throw ApiException(message: 'Manager store mapping is missing');
+    throw const ApiException(message: 'Manager store mapping is missing');
   }
   return ref.watch(managerRepositoryProvider).fetchOrders(
         storeId: storeId,
@@ -225,7 +329,7 @@ final managerInventoryProvider =
     FutureProvider.autoDispose<List<InventoryItem>>((ref) {
   final storeId = ref.watch(managerStoreIdProvider);
   if (storeId == null || storeId.isEmpty) {
-    throw ApiException(message: 'Manager store mapping is missing');
+    throw const ApiException(message: 'Manager store mapping is missing');
   }
   return ref.watch(managerRepositoryProvider).fetchInventory(storeId);
 });
@@ -234,7 +338,7 @@ final managerAlertsProvider =
     FutureProvider.autoDispose<List<InventoryItem>>((ref) {
   final storeId = ref.watch(managerStoreIdProvider);
   if (storeId == null || storeId.isEmpty) {
-    throw ApiException(message: 'Manager store mapping is missing');
+    throw const ApiException(message: 'Manager store mapping is missing');
   }
   return ref.watch(managerRepositoryProvider).fetchAlerts(storeId);
 });
@@ -242,7 +346,7 @@ final managerAlertsProvider =
 final managerRidersProvider = FutureProvider.autoDispose<List<AppUser>>((ref) {
   final storeId = ref.watch(managerStoreIdProvider);
   if (storeId == null || storeId.isEmpty) {
-    throw ApiException(message: 'Manager store mapping is missing');
+    throw const ApiException(message: 'Manager store mapping is missing');
   }
   return ref.watch(managerRepositoryProvider).fetchStoreRiders(storeId);
 });

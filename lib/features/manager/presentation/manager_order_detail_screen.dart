@@ -118,8 +118,21 @@ class _ManagerOrderDetailScreenState
         ),
         data: (order) {
           final next = OrderStatus.managerNextStatus(order.status);
-          final canAssign = OrderStatus.canAssignRider(order.status);
+          final canAssign = OrderStatus.canAssignRider(order.status) &&
+              !order.hasAssignedRider;
           final riders = ridersAsync.valueOrNull ?? const <AppUser>[];
+          AppUser? assignedRider;
+          if (order.hasAssignedRider) {
+            for (final rider in riders) {
+              if (rider.id == order.assignedRiderId) {
+                assignedRider = rider;
+                break;
+              }
+            }
+          }
+          final riderLabel = order.assignedRiderName ??
+              assignedRider?.name ??
+              (order.hasAssignedRider ? 'Rider assigned' : null);
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -138,6 +151,15 @@ class _ManagerOrderDetailScreenState
                   order.totalLabel,
                 ].join(' · '),
               ),
+              if (riderLabel != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Rider: $riderLabel',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ],
               if (order.deliveryAddressText != null) ...[
                 const SizedBox(height: 8),
                 Text(order.deliveryAddressText!),
@@ -152,14 +174,49 @@ class _ManagerOrderDetailScreenState
                 FilledButton(
                   onPressed: _busy ? null : () => _advance(next),
                   child: Text('Mark ${OrderStatus.label(next)}'),
-                )
-              else if (canAssign)
+                ),
+              if (canAssign) ...[
+                if (next != null) const SizedBox(height: 8),
                 FilledButton.icon(
-                  onPressed: _busy ? null : () => _assignRider(riders),
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          if (ridersAsync.hasError) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(ridersAsync.error.toString()),
+                              ),
+                            );
+                            ref.invalidate(managerRidersProvider);
+                            return;
+                          }
+                          _assignRider(riders);
+                        },
                   icon: const Icon(Icons.delivery_dining_outlined),
                   label: const Text('Assign rider'),
+                ),
+                if (ridersAsync.isLoading)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: LinearProgressIndicator(),
+                  ),
+                if (!ridersAsync.isLoading &&
+                    ridersAsync.hasValue &&
+                    riders.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'No active riders for this store. Ask an admin to create one.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ] else if (order.hasAssignedRider &&
+                  order.status == OrderStatus.readyForPickup)
+                Text(
+                  'Rider assigned — waiting for pickup.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 )
-              else
+              else if (next == null)
                 Text(
                   'No manager actions for ${OrderStatus.label(order.status)}',
                   style: Theme.of(context).textTheme.bodySmall,

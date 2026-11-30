@@ -143,7 +143,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                             await ref
                                                 .read(cartRepositoryProvider)
                                                 .updateItem(
-                                                  itemId: item.id,
+                                                  productId: item.productId,
                                                   quantity: item.quantity - 1,
                                                 );
                                           }),
@@ -157,7 +157,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                             await ref
                                                 .read(cartRepositoryProvider)
                                                 .updateItem(
-                                                  itemId: item.id,
+                                                  productId: item.productId,
                                                   quantity: item.quantity + 1,
                                                 );
                                           }),
@@ -169,7 +169,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                       : () => _run(() async {
                                             await ref
                                                 .read(cartRepositoryProvider)
-                                                .removeItem(itemId: item.id);
+                                                .removeItem(
+                                                  productId: item.productId,
+                                                );
                                           }),
                                   icon: const Icon(Icons.delete_outline),
                                 ),

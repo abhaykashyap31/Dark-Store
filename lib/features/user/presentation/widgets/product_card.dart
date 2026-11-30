@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/models/cart.dart';
 import '../../../../shared/models/product.dart';
 import '../../../../shared/widgets/catalog_item_card.dart';
+import '../../../auth/application/auth_controller.dart';
 import '../../application/cart_repository.dart';
 import '../../application/selected_store_controller.dart';
 
@@ -51,14 +52,16 @@ class _ProductCardState extends ConsumerState<ProductCard> {
 
   Future<void> _addOne(Cart? cart) async {
     final store = ref.read(selectedStoreProvider);
-    if (store == null || !widget.product.inStock) return;
+    final user = ref.read(authControllerProvider).user;
+    if (store == null || user == null || !widget.product.inStock) return;
 
     final existing = cart?.itemForProduct(widget.product.id);
     if (existing != null) {
       await _run(() async {
         await ref.read(cartRepositoryProvider).updateItem(
-              itemId: existing.id,
+              productId: existing.productId,
               quantity: existing.quantity + 1,
+              storeId: store.id,
             );
       });
       return;
@@ -68,18 +71,26 @@ class _ProductCardState extends ConsumerState<ProductCard> {
       await ref.read(cartRepositoryProvider).addItem(
             productId: widget.product.id,
             storeId: store.id,
+            userId: user.id,
+            productName: widget.product.name,
+            unitPrice: widget.product.price,
           );
     });
   }
 
   Future<void> _setQuantity(CartItem item, int quantity) async {
+    final storeId = ref.read(selectedStoreProvider)?.id;
     await _run(() async {
       if (quantity <= 0) {
-        await ref.read(cartRepositoryProvider).removeItem(itemId: item.id);
+        await ref.read(cartRepositoryProvider).removeItem(
+              productId: item.productId,
+              storeId: storeId,
+            );
       } else {
         await ref.read(cartRepositoryProvider).updateItem(
-              itemId: item.id,
+              productId: item.productId,
               quantity: quantity,
+              storeId: storeId,
             );
       }
     });
@@ -110,9 +121,7 @@ class _ProductCardState extends ConsumerState<ProductCard> {
                 fontSize: 12,
               ),
             )
-          : GestureDetector(
-              onTap: () {}, // keep card navigation from stealing control taps
-              child: Row(
+          : Row(
                 children: [
                   SizedBox(
                     height: 32,
@@ -146,7 +155,6 @@ class _ProductCardState extends ConsumerState<ProductCard> {
                   ],
                 ],
               ),
-            ),
     );
   }
 }

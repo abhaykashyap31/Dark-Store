@@ -7,6 +7,7 @@ class CartItem {
     required this.quantity,
   });
 
+  /// Live Order API often has no cart-item id — [productId] is used then.
   final String id;
   final String productId;
   final String productName;
@@ -14,10 +15,11 @@ class CartItem {
   final int quantity;
 
   factory CartItem.fromJson(Map<String, dynamic> json) {
+    final productId = '${json['productId'] ?? ''}';
     return CartItem(
-      id: json['id'] as String,
-      productId: json['productId'] as String,
-      productName: json['productName'] as String? ?? '',
+      id: '${json['id'] ?? productId}',
+      productId: productId,
+      productName: '${json['productName'] ?? ''}',
       unitPrice: (json['unitPrice'] as num?)?.toDouble() ?? 0,
       quantity: (json['quantity'] as num?)?.toInt() ?? 0,
     );
@@ -66,13 +68,22 @@ class Cart {
     final itemsCount = (json['itemsCount'] as num?)?.toInt() ??
         items.fold<int>(0, (sum, item) => sum + item.quantity);
     return Cart(
-      id: json['id'] as String? ?? 'cart',
-      storeId: json['storeId'] as String?,
+      id: '${json['id'] ?? json['cartId'] ?? 'cart'}',
+      storeId: json['storeId']?.toString(),
       items: items,
       subtotal: subtotal,
       itemsCount: itemsCount,
     );
   }
+
+  /// Empty cart placeholder when the customer has no active cart yet.
+  factory Cart.empty({String? storeId}) => Cart(
+        id: 'empty',
+        items: const [],
+        subtotal: 0,
+        storeId: storeId,
+        itemsCount: 0,
+      );
 
   String get subtotalLabel =>
       '₹${subtotal.toStringAsFixed(subtotal.truncateToDouble() == subtotal ? 0 : 2)}';

@@ -5,7 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../shared/models/address.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_error_view.dart';
 import '../../../shared/widgets/shop_shell.dart';
@@ -331,7 +330,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                         ),
                                       ),
                                       RadioListTile<String>(
-                                        value: 'MOCK_PAY',
+                                        value: 'MOCK',
                                         title: Text('Mock pay'),
                                         subtitle: Text(
                                           'Simulated online payment',

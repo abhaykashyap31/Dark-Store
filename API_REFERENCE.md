@@ -49,19 +49,23 @@ Network failures (server down, no internet) have **no body**. Handle them separa
 ## 3. Data shapes
 
 ### User
+
 ```json
 { "id": "550e8400-e29b-41d4-a716-446655440000", "email": "asha@example.com", "fullName": "Asha Rao", "phone": "9876543210",
   "role": "CUSTOMER", "status": "ACTIVE", "storeId": null }
 ```
+
 `storeId` is set only for `MANAGER` and `RIDER`. `status` is `ACTIVE` or `DISABLED`. `phone` can be `null`.
 
-### Auth response (login and refresh)
+### Auth ++response++ (login and refresh)
+
 ```json
 { "accessToken": "eyJhbGciOi...", "refreshToken": "kF3...random...",
   "expiresIn": 900, "user": { "...User..." } }
 ```
 
 ### Address
+
 ```json
 { "id": "550e8400-e29b-41d4-a716-446655440001", "label": "Home", "line1": "12 Marine Drive",
   "line2": "Flat 4B", "city": "Mumbai", "state": "Maharashtra", "postalCode": "400020",
@@ -69,6 +73,7 @@ Network failures (server down, no internet) have **no body**. Handle them separa
 ```
 
 ### Store
+
 ```json
 { "id": "550e8400-e29b-41d4-a716-446655440002", "code": "DS-BOM-01", "name": "Andheri Dark Store",
   "line1": "Link Road, Andheri West", "city": "Mumbai", "state": "Maharashtra",
@@ -91,27 +96,33 @@ Network failures (server down, no internet) have **no body**. Handle them separa
 ## 4. Auth
 
 ### POST `/auth/register` (public)
+
 Creates a **CUSTOMER**. It does not log in. Call `/auth/login` next.
 
 ```json
 { "fullName": "Asha Rao", "email": "asha@example.com", "password": "Secret@123", "phone": "9876543210" }
 ```
+
 - `201` with a **User**
 - `400 VALIDATION_ERROR`, `409 EMAIL_ALREADY_EXISTS`
 
 ### POST `/auth/login` (public)
+
 ```json
 { "email": "asha@example.com", "password": "Secret@123" }
 ```
+
 - `200` with an **Auth response**
 - `401 INVALID_CREDENTIALS`, `403 ACCOUNT_DISABLED`, `400 VALIDATION_ERROR`
 
 Use `user.role` to decide which screens to open.
 
 ### POST `/auth/refresh` (public)
+
 ```json
 { "refreshToken": "kF3...random..." }
 ```
+
 - `200` with an **Auth response** (new access token **and** new refresh token)
 - `401 TOKEN_INVALID` (unknown or already used), `401 TOKEN_EXPIRED` (older than 7 days), `403 ACCOUNT_DISABLED`
 
@@ -119,82 +130,104 @@ The old refresh token stops working immediately. Save the new one before doing a
 If two requests refresh at the same time with the same token, the second one fails. The Flutter guide shows how to avoid that.
 
 ### POST `/auth/logout` (public)
+
 ```json
 { "refreshToken": "kF3...random..." }
 ```
+
 - `204`, no body. Unknown tokens are ignored (still `204`). Always clear local storage afterwards.
 
 ## 5. Profile (any logged-in role)
 
 ### GET `/users/me`
+
 - `200` with a **User**
 
 ### PUT `/users/me`
+
 ```json
 { "fullName": "Asha R.", "phone": "9123456780" }
 ```
+
 - `200` with the updated **User**
 - `name` is required. Leaving out `phone` (or sending `null`) **clears** the phone number, so always send the current value.
 
 ## 6. Addresses (CUSTOMER only; other roles get `403 ACCESS_DENIED`)
 
 ### GET `/users/me/addresses`
+
 - `200` with a list of **Address**
 
 ### POST `/users/me/addresses`
+
 ```json
 { "label": "Home", "line1": "12 Marine Drive", "line2": "Flat 4B", "city": "Mumbai",
   "state": "Maharashtra", "postalCode": "400020", "country": "India", "defaultAddress": true }
 ```
+
 - `201` with the **Address**
 - The first address is always the default. Sending `defaultAddress: true` makes this one the default and removes the flag from the others.
 
 ### PUT `/users/me/addresses/{id}`
+
 Same body as POST. Replaces all fields.
+
 - `200` with the **Address**, `404 NOT_FOUND` if it is not the caller's address
 - `defaultAddress: true` moves the default here. `false` or missing does not remove the default.
 
 ### DELETE `/users/me/addresses/{id}`
+
 - `204`, or `404 NOT_FOUND`
 - Deleting the default address does not pick a new default automatically.
 
 ## 7. Stores
 
 ### GET `/stores` and GET `/stores/{id}` (any logged-in role)
+
 - `200` with a list of **Store** / one **Store**. The list includes inactive stores, so filter on `active` in the app.
 - `404 NOT_FOUND`
 
 ### POST `/stores` (ADMIN)
+
 ```json
 { "code": "DS-BOM-01", "name": "Andheri Dark Store", "line1": "Link Road, Andheri West",
   "city": "Mumbai", "state": "Maharashtra", "postalCode": "400053",
   "phone": "02212345678", "active": true }
 ```
+
 - `201` with the **Store**, `409 STORE_CODE_EXISTS`, `403 ACCESS_DENIED`
 
 ### PUT `/stores/{id}` (ADMIN)
+
 Same body. Replaces all fields (omitted optional fields become `null`; omitted `active` keeps the current value).
+
 - `200`, `404`, `409 STORE_CODE_EXISTS`
 
 ## 8. Admin: manager and rider accounts (ADMIN only)
 
 ### POST `/admin/users`
+
 ```json
 { "fullName": "Store Manager", "email": "mgr@darkstore.com", "password": "Manager@123",
   "phone": "9000000001", "role": "MANAGER", "storeId": "550e8400-e29b-41d4-a716-446655440002" }
 ```
+
 - `role` must be `MANAGER` or `RIDER`. `storeId` is required and must exist.
 - `201` with a **User**
 - `400 VALIDATION_ERROR` (wrong role, missing storeId), `404 NOT_FOUND` (store), `409 EMAIL_ALREADY_EXISTS`
 
 ### GET `/admin/users?role=`
+
 `role` is optional (`CUSTOMER`, `MANAGER`, `RIDER`, `ADMIN`). No paging yet (returns everyone).
+
 - `200` with a list of **User**, `400` for an unknown role value
 
 ### PATCH `/admin/users/{id}/status`
+
 ```json
 { "status": "DISABLED" }
 ```
+
 - `200` with the **User**. An admin cannot change their own status (`400 VALIDATION_ERROR`).
 - A disabled user can still use a token they already have until it expires (max 15 minutes), but cannot log in or refresh.
 

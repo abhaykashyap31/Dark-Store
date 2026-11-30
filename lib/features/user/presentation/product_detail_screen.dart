@@ -6,9 +6,11 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/models/cart.dart';
+import '../../../shared/models/product.dart';
 import '../../../shared/widgets/app_error_view.dart';
 import '../../../shared/widgets/catalog_item_card.dart';
 import '../../../shared/widgets/shop_shell.dart';
+import '../../auth/application/auth_controller.dart';
 import '../application/cart_repository.dart';
 import '../application/catalog_repository.dart';
 import '../application/selected_store_controller.dart';
@@ -69,16 +71,18 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     }
   }
 
-  Future<void> _addOne(Cart? cart) async {
+  Future<void> _addOne(Cart? cart, Product product) async {
     final store = ref.read(selectedStoreProvider);
-    if (store == null) return;
+    final user = ref.read(authControllerProvider).user;
+    if (store == null || user == null) return;
 
     final existing = cart?.itemForProduct(widget.productId);
     if (existing != null) {
       await _run(() async {
         await ref.read(cartRepositoryProvider).updateItem(
-              itemId: existing.id,
+              productId: existing.productId,
               quantity: existing.quantity + 1,
+              storeId: store.id,
             );
       });
       return;
@@ -89,6 +93,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         await ref.read(cartRepositoryProvider).addItem(
               productId: widget.productId,
               storeId: store.id,
+              userId: user.id,
+              productName: product.name,
+              unitPrice: product.price,
             );
       },
       successMessage: 'Added to Cart',
@@ -96,13 +103,18 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   }
 
   Future<void> _setQuantity(CartItem item, int quantity) async {
+    final storeId = ref.read(selectedStoreProvider)?.id;
     await _run(() async {
       if (quantity <= 0) {
-        await ref.read(cartRepositoryProvider).removeItem(itemId: item.id);
+        await ref.read(cartRepositoryProvider).removeItem(
+              productId: item.productId,
+              storeId: storeId,
+            );
       } else {
         await ref.read(cartRepositoryProvider).updateItem(
-              itemId: item.id,
+              productId: item.productId,
               quantity: quantity,
+              storeId: storeId,
             );
       }
     });
@@ -245,7 +257,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                             )
                           else if (quantity == 0)
                             FilledButton.icon(
-                              onPressed: _busy ? null : () => _addOne(cart),
+                              onPressed:
+                                  _busy ? null : () => _addOne(cart, product),
                               icon: _busy
                                   ? const SizedBox(
                                       width: 16,

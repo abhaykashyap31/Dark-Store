@@ -518,23 +518,55 @@ class AuthApiMock {
   Exception _coded(String code, String message) =>
       Exception('$code::$message');
 
-  static List<Map<String, String>> get demoAccounts => [
-        {'email': 'user@darkstore.com', 'role': 'CUSTOMER', 'password': 'password'},
-        {
-          'email': 'admin@darkstore.com',
-          'role': 'ADMIN',
-          'password': 'Admin@123',
-        },
-        {
-          'email': 'manager@darkstore.com',
-          'role': 'MANAGER',
-          'password': 'password',
-        },
-        {'email': 'rider@darkstore.com', 'role': 'RIDER', 'password': 'password'},
-        {
-          'email': 'inactive@darkstore.com',
-          'role': 'CUSTOMER (disabled)',
-          'password': 'password',
-        },
-      ];
+  /// Offline mocks — password is `password` for most demo users.
+  static const List<Map<String, String>> mockDemoAccounts = [
+    {'email': 'user@darkstore.com', 'role': 'CUSTOMER', 'password': 'password'},
+    {'email': 'admin@darkstore.com', 'role': 'ADMIN', 'password': 'Admin@123'},
+    {
+      'email': 'manager@darkstore.com',
+      'role': 'MANAGER',
+      'password': 'password',
+    },
+    {'email': 'rider@darkstore.com', 'role': 'RIDER', 'password': 'password'},
+  ];
+
+  /// Seeded Postgres / Auth service (see backend seed script).
+  static const List<Map<String, String>> liveDemoAccounts = [
+    {
+      'email': 'asha@darkstore.com',
+      'role': 'CUSTOMER',
+      'password': 'Customer@123',
+    },
+    {
+      'email': 'admin@darkstore.com',
+      'role': 'ADMIN',
+      'password': 'Admin@123',
+    },
+    {
+      'email': 'manager@darkstore.com',
+      'role': 'MANAGER (Koramangala)',
+      'password': 'Manager@123',
+    },
+    {
+      'email': 'manager.ghansoli@darkstore.com',
+      'role': 'MANAGER (Ghansoli)',
+      'password': 'Manager@123',
+    },
+    {
+      'email': 'rider@darkstore.com',
+      'role': 'RIDER (Koramangala)',
+      'password': 'Rider@123',
+    },
+    {
+      'email': 'rider.ghansoli@darkstore.com',
+      'role': 'RIDER (Ghansoli)',
+      'password': 'Rider@123',
+    },
+  ];
+
+  static List<Map<String, String>> demoAccountsFor(bool useMockApis) =>
+      useMockApis ? mockDemoAccounts : liveDemoAccounts;
+
+  @Deprecated('Use demoAccountsFor(AppConfig.useMockApis)')
+  static List<Map<String, String>> get demoAccounts => liveDemoAccounts;
 }

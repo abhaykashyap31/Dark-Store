@@ -21,6 +21,9 @@ class AppConfig {
   );
 
   /// When true, Dio uses in-app mock placeholders instead of the Gateway.
+  /// Defaults to live Gateway. Pass `--dart-define=USE_MOCK_APIS=true` only for
+  /// offline UI work. After changing dart-defines, stop and restart the app
+  /// (hot reload does not apply them).
   static const bool useMockApis = bool.fromEnvironment(
     'USE_MOCK_APIS',
     defaultValue: false,

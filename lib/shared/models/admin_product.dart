@@ -19,7 +19,7 @@ class AdminProduct {
 
   factory AdminProduct.fromJson(Map<String, dynamic> json) {
     return AdminProduct(
-      id: json['id'] as String,
+      id: '${json['id'] ?? ''}',
       sku: json['sku'] as String? ?? '',
       name: json['name'] as String,
       basePrice: (json['basePrice'] as num?)?.toDouble() ?? 0,

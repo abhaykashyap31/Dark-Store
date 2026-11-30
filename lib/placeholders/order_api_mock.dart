@@ -335,7 +335,10 @@ class OrderApiMock {
     required String itemId,
     required int quantity,
   }) {
-    final index = _cartItems.indexWhere((item) => item['id'] == itemId);
+    // Live Order API keys by productId; mocks also accept cart-item id.
+    final index = _cartItems.indexWhere(
+      (item) => item['id'] == itemId || item['productId'] == itemId,
+    );
     if (index < 0) {
       throw Exception('Cart item not found');
     }
@@ -359,7 +362,9 @@ class OrderApiMock {
   }
 
   Map<String, dynamic> removeCartItem({required String itemId}) {
-    _cartItems.removeWhere((item) => item['id'] == itemId);
+    _cartItems.removeWhere(
+      (item) => item['id'] == itemId || item['productId'] == itemId,
+    );
     return _cartPayload();
   }
 
@@ -602,7 +607,7 @@ class OrderApiMock {
     }
     final current = order['status'] as String;
     if (!OrderStatus.canAssignRider(current)) {
-      throw Exception('Assign rider only when status is PACKED');
+      throw Exception('Assign rider only when order is ready for pickup');
     }
     if (riderId.isEmpty) {
       throw Exception('riderId is required');
@@ -610,12 +615,16 @@ class OrderApiMock {
 
     order['assignedRiderId'] = riderId;
     order['assignedRiderName'] = riderName;
-    return _appendStatus(
-      order: order,
-      toStatus: OrderStatus.assigned,
-      changedByRole: 'MANAGER',
-      note: 'Assigned to $riderName',
-    );
+    final history = (order['statusHistory'] as List<dynamic>?) ?? [];
+    history.add({
+      'fromStatus': order['status'],
+      'toStatus': order['status'],
+      'changedAt': DateTime.now().toIso8601String(),
+      'changedByRole': 'MANAGER',
+      'note': 'Assigned to $riderName',
+    });
+    order['statusHistory'] = history;
+    return Map<String, dynamic>.from(order);
   }
 
   Map<String, dynamic> riderOrders({
@@ -634,6 +643,7 @@ class OrderApiMock {
           '${order['storeId']}' == storeId &&
           '${order['assignedRiderId']}' == riderId &&
           (order['status'] == OrderStatus.assigned ||
+              order['status'] == OrderStatus.readyForPickup ||
               order['status'] == OrderStatus.outForDelivery),
     );
 
@@ -655,6 +665,7 @@ class OrderApiMock {
                   ? order['totalAmount']
                   : 0,
               'assignedRiderId': order['assignedRiderId'],
+              'assignedRiderName': order['assignedRiderName'],
             },
           )
           .toList(),

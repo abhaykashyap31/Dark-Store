@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_error_view.dart';
 import '../../../shared/widgets/role_shell_scaffold.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../user/application/catalog_repository.dart';
 import '../application/rider_repository.dart';
 
 class RiderHomeScreen extends ConsumerWidget {
@@ -21,6 +22,15 @@ class RiderHomeScreen extends ConsumerWidget {
     final user = ref.watch(authControllerProvider).user;
     final storeId = ref.watch(riderStoreIdProvider);
     final deliveriesAsync = ref.watch(riderDeliveriesProvider);
+    final storeName = ref.watch(storesProvider).maybeWhen(
+          data: (stores) {
+            for (final store in stores) {
+              if (store.id == storeId) return store.name;
+            }
+            return null;
+          },
+          orElse: () => null,
+        );
 
     return RoleShellScaffold(
       role: AppRole.rider,
@@ -49,7 +59,9 @@ class RiderHomeScreen extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
-                    'Store $storeId · Assigned → Out for delivery → Delivered',
+                    storeName == null
+                        ? 'Available to accept · Assigned → Out for delivery → Delivered'
+                        : '$storeName · Available → Assigned → Out for delivery → Delivered',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       color: AppColors.muted,
@@ -69,9 +81,10 @@ class RiderHomeScreen extends ConsumerWidget {
                     data: (orders) {
                       if (orders.isEmpty) {
                         return const AppEmptyState(
-                          title: 'No active deliveries',
+                          title: 'No deliveries yet',
                           subtitle:
-                              'Packed orders assigned to you appear here',
+                              'Ready-for-pickup orders at your store appear here. '
+                              'Ask the manager to mark an order ready, then accept it.',
                           icon: Icons.delivery_dining_outlined,
                         );
                       }
@@ -162,7 +175,13 @@ class _DeliveryCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            OrderStatus.label(order.status),
+                            order.hasAssignedRider &&
+                                    order.status == OrderStatus.readyForPickup
+                                ? 'Assigned to you'
+                                : order.status == OrderStatus.readyForPickup &&
+                                        !order.hasAssignedRider
+                                    ? 'Available'
+                                    : OrderStatus.label(order.status),
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,

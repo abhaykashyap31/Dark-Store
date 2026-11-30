@@ -110,6 +110,37 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
               ],
             ),
           ),
+          if (categories != null && categories.isNotEmpty)
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: const Text('All'),
+                      selected: widget.categoryId == null ||
+                          widget.categoryId!.isEmpty,
+                      onSelected: (_) => context.go('/user/products'),
+                    ),
+                  ),
+                  ...categories.map(
+                    (category) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(category.name),
+                        selected: widget.categoryId == category.id,
+                        onSelected: (_) => context.go(
+                          '/user/products?categoryId=${category.id}',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: productsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),

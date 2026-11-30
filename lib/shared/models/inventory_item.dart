@@ -20,14 +20,23 @@ class InventoryItem {
   final bool isLowStock;
 
   factory InventoryItem.fromJson(Map<String, dynamic> json) {
-    final qty = (json['quantityOnHand'] as num?)?.toInt() ?? 0;
+    final qty = (json['quantityOnHand'] as num?)?.toInt() ??
+        (json['onHand'] as num?)?.toInt() ??
+        (json['stockQty'] as num?)?.toInt() ??
+        0;
+    final reserved = (json['reservedQuantity'] as num?)?.toInt() ??
+        (json['reserved'] as num?)?.toInt() ??
+        0;
     final threshold = (json['lowStockThreshold'] as num?)?.toInt() ?? 10;
+    final productId = '${json['productId'] ?? json['id'] ?? ''}';
     return InventoryItem(
-      productId: json['productId'] as String,
-      name: json['name'] as String? ?? json['productId'] as String,
+      productId: productId,
+      name: json['name'] as String? ??
+          json['productName'] as String? ??
+          productId,
       sku: json['sku'] as String?,
       quantityOnHand: qty,
-      reservedQuantity: (json['reservedQuantity'] as num?)?.toInt() ?? 0,
+      reservedQuantity: reserved,
       price: (json['price'] as num?)?.toDouble() ?? 0,
       lowStockThreshold: threshold,
       isLowStock: json['isLowStock'] as bool? ?? qty <= threshold,

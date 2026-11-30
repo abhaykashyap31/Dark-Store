@@ -12,17 +12,17 @@ iDarkStore is a **role-based web shopping and operations app**. After login (or 
 
 ## 2. How the UI is made (structure)
 
-| Layer | Folder | Purpose |
-|-------|--------|---------|
-| App entry | `lib/main.dart`, `lib/app.dart` | Starts Flutter, wires Riverpod, applies theme |
-| Routing | `lib/core/router/app_router.dart` | Maps URLs → screens; redirects by login + role |
-| Auth state | `lib/features/auth/application/` | Login, register, session restore, logout |
-| Role UIs | `lib/features/{user,admin,manager,rider}/presentation/` | Screens the person actually sees |
-| Shared look | `lib/shared/widgets/` | Shells, headers, logo, empty/error states |
-| Data models | `lib/shared/models/` | User, store, product, cart, order, address shapes |
-| API / mocks | `lib/core/network/`, `lib/placeholders/` | Live Gateway or local mock JSON for demos |
+| Layer       | Folder                                                  | Purpose                                           |
+| ----------- | ------------------------------------------------------- | ------------------------------------------------- |
+| App entry   | `lib/main.dart`, `lib/app.dart`                         | Starts Flutter, wires Riverpod, applies theme     |
+| Routing     | `lib/core/router/ app_router.dart`                      | Maps URLs → screens; redirects by login + role    |
+| Auth state  | `lib/features/auth/application/`                        | Login, register, session restore, logout          |
+| Role UIs    | `lib/features/{user,admin,manager,rider}/presentation/` | Screens the person actually sees                  |
+| Shared look | `lib/shared/widgets/`                                   | Shells, headers, logo, empty/error states         |
+| Data models | `lib/shared/models/`                                    | User, store, product, cart, order, address shapes |
+| API / mocks | `lib/core/network/`, `lib/placeholders/`                | Live Gateway or local mock JSON for demos         |
 
-**Design pattern:** each feature has **presentation** (screens/widgets) and **application** (repositories that call HTTP). Screens stay thin: they show data and call actions; repositories talk to the Gateway (or mocks).
+**Design pattern:** each feature has **presentation** (screens/widgets) and **application** (repositories that call HTTP). Screens stay thin: they show data and call actions; repositories talk to the Gateway (or mocks). 
 
 **Visual system:** almost every authenticated page sits on `BrandBackdrop` (soft green–yellow gradient) with a white `PageSurfaceCard`. Customer shopping uses `ShopShell` + `ShopWebHeader`. Ops roles (Admin / Manager / Rider) use `RoleShellScaffold` with Profile and Logout actions.
 

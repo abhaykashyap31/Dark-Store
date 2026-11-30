@@ -227,7 +227,7 @@ class _CartPreviewCardState extends ConsumerState<CartPreviewCard> {
                                               await ref
                                                   .read(cartRepositoryProvider)
                                                   .updateItem(
-                                                    itemId: item.id,
+                                                    productId: item.productId,
                                                     quantity:
                                                         item.quantity - 1,
                                                   );
@@ -249,7 +249,7 @@ class _CartPreviewCardState extends ConsumerState<CartPreviewCard> {
                                               await ref
                                                   .read(cartRepositoryProvider)
                                                   .updateItem(
-                                                    itemId: item.id,
+                                                    productId: item.productId,
                                                     quantity:
                                                         item.quantity + 1,
                                                   );
@@ -262,7 +262,9 @@ class _CartPreviewCardState extends ConsumerState<CartPreviewCard> {
                                         : () => _run(() async {
                                               await ref
                                                   .read(cartRepositoryProvider)
-                                                  .removeItem(itemId: item.id);
+                                                  .removeItem(
+                                                    productId: item.productId,
+                                                  );
                                             }),
                                     icon: const Icon(Icons.delete_outline),
                                   ),

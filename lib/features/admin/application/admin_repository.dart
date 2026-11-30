@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/network/dio_client.dart';
@@ -118,9 +119,25 @@ class AdminRepository {
     }
   }
 
+  String get _productsListPath =>
+      AppConfig.useMockApis ? ApiEndpoints.adminProducts : ApiEndpoints.products;
+
+  String _productPath(String id) =>
+      AppConfig.useMockApis ? ApiEndpoints.adminProduct(id) : ApiEndpoints.product(id);
+
+  Map<String, dynamic> _productRequestBody(Map<String, dynamic> body) => {
+        'name': body['name'],
+        'description': body['description'],
+        'sku': body['sku'] ?? '',
+        'categoryId': body['categoryId'],
+        if (body['imageUrl'] != null) 'imageUrl': body['imageUrl'],
+        'basePrice': body['basePrice'] ?? 0,
+        'active': body['active'] ?? true,
+      };
+
   Future<List<AdminProduct>> fetchProducts() async {
     try {
-      final response = await _dio.get<dynamic>(ApiEndpoints.adminProducts);
+      final response = await _dio.get<dynamic>(_productsListPath);
       return parseObjectList(response.data).map(AdminProduct.fromJson).toList();
     } on DioException catch (e) {
       throw mapDioError(e, fallback: 'Failed to load products');
@@ -129,9 +146,10 @@ class AdminRepository {
 
   Future<AdminProduct> createProduct(Map<String, dynamic> body) async {
     try {
+      final payload = _productRequestBody({...body, 'active': true});
       final response = await _dio.post<Map<String, dynamic>>(
-        ApiEndpoints.adminProducts,
-        data: body,
+        _productsListPath,
+        data: payload,
       );
       return AdminProduct.fromJson(response.data!);
     } on DioException catch (e) {
@@ -144,9 +162,19 @@ class AdminRepository {
     Map<String, dynamic> body,
   ) async {
     try {
+      Map<String, dynamic> payload;
+      if (AppConfig.useMockApis) {
+        payload = body;
+      } else {
+        final current =
+            await _dio.get<Map<String, dynamic>>(_productPath(id));
+        final merged = Map<String, dynamic>.from(current.data ?? {});
+        merged.addAll(body);
+        payload = _productRequestBody(merged);
+      }
       final response = await _dio.put<Map<String, dynamic>>(
-        ApiEndpoints.adminProduct(id),
-        data: body,
+        _productPath(id),
+        data: payload,
       );
       return AdminProduct.fromJson(response.data!);
     } on DioException catch (e) {
@@ -156,9 +184,20 @@ class AdminRepository {
 
   Future<AdminProduct> setProductActive(String id, bool active) async {
     try {
-      final response = await _dio.patch<Map<String, dynamic>>(
-        ApiEndpoints.adminProductActive(id),
-        data: {'active': active},
+      if (AppConfig.useMockApis) {
+        final response = await _dio.patch<Map<String, dynamic>>(
+          ApiEndpoints.adminProductActive(id),
+          data: {'active': active},
+        );
+        return AdminProduct.fromJson(response.data!);
+      }
+      final current =
+          await _dio.get<Map<String, dynamic>>(_productPath(id));
+      final merged = Map<String, dynamic>.from(current.data ?? {});
+      merged['active'] = active;
+      final response = await _dio.put<Map<String, dynamic>>(
+        _productPath(id),
+        data: _productRequestBody(merged),
       );
       return AdminProduct.fromJson(response.data!);
     } on DioException catch (e) {

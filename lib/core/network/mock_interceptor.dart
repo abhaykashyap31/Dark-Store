@@ -313,16 +313,16 @@ class MockInterceptor extends QueuedInterceptor {
 
     final cartItemMatch = RegExp(r'/cart/items/([^/]+)$').firstMatch(path);
     if (cartItemMatch != null) {
-      final itemId = cartItemMatch.group(1)!;
+      final itemKey = cartItemMatch.group(1)!;
       try {
         if (method == 'PUT') {
-          return order.updateCartItem(
-            itemId: itemId,
-            quantity: (body['quantity'] as num?)?.toInt() ?? 0,
-          );
+          final qty = (body['quantity'] as num?)?.toInt() ??
+              (options.queryParameters['quantity'] as num?)?.toInt() ??
+              0;
+          return order.updateCartItem(itemId: itemKey, quantity: qty);
         }
         if (method == 'DELETE') {
-          return order.removeCartItem(itemId: itemId);
+          return order.removeCartItem(itemId: itemKey);
         }
       } catch (e) {
         throw _clientError(options, 400, e);
@@ -333,6 +333,36 @@ class MockInterceptor extends QueuedInterceptor {
     if (method == 'POST' && cancelMatch != null) {
       try {
         return order.cancelOrder(cancelMatch.group(1)!);
+      } catch (e) {
+        throw _clientError(options, 400, e);
+      }
+    }
+
+    if (method == 'POST' && path.endsWith('/checkout')) {
+      try {
+        final user = auth.me(authorizationHeader: authHeader);
+        final addresses =
+            auth.listAddresses(authorizationHeader: authHeader);
+        if (addresses.isEmpty) {
+          throw Exception('Delivery address is required');
+        }
+        final address = addresses.firstWhere(
+          (a) => a['defaultAddress'] == true,
+          orElse: () => addresses.first,
+        );
+        final placed = order.placeOrder(
+          addressId: '${address['id']}',
+          addressSnapshot: address,
+          paymentMethod: 'COD',
+          user: user,
+        );
+        return {
+          'orderId': placed['id'],
+          'status': placed['status'],
+          'subtotal': placed['subtotal'] ?? placed['totalAmount'],
+          'deliveryFee': placed['deliveryFee'] ?? 0,
+          'totalAmount': placed['totalAmount'],
+        };
       } catch (e) {
         throw _clientError(options, 400, e);
       }
@@ -357,6 +387,27 @@ class MockInterceptor extends QueuedInterceptor {
       } catch (e) {
         throw _clientError(options, 400, e);
       }
+    }
+
+    final createPaymentMatch =
+        RegExp(r'/orders/([^/]+)/payments$').firstMatch(path);
+    if (method == 'POST' && createPaymentMatch != null) {
+      return {
+        'paymentId': 'pay_${createPaymentMatch.group(1)}',
+        'orderId': createPaymentMatch.group(1),
+        'paymentMethod': body['paymentMethod'] ?? 'COD',
+        'paymentStatus': 'PENDING',
+      };
+    }
+
+    final processPaymentMatch =
+        RegExp(r'/payments/([^/]+)/process$').firstMatch(path);
+    if (method == 'POST' && processPaymentMatch != null) {
+      final success = options.queryParameters['success']?.toString() != 'false';
+      return {
+        'paymentId': processPaymentMatch.group(1),
+        'paymentStatus': success ? 'SUCCESS' : 'FAILED',
+      };
     }
 
     final orderMatch = RegExp(r'/orders/([^/]+)$').firstMatch(path);

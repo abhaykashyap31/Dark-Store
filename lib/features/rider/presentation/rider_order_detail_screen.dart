@@ -24,21 +24,17 @@ class _RiderOrderDetailScreenState
     extends ConsumerState<RiderOrderDetailScreen> {
   bool _busy = false;
 
-  Future<void> _advance(String toStatus) async {
+  Future<void> _run(Future<void> Function() action, {String? success}) async {
     setState(() => _busy = true);
     try {
-      await ref.read(riderRepositoryProvider).patchStatus(
-            orderId: widget.orderId,
-            toStatus: toStatus,
-          );
+      await action();
       ref.invalidate(riderOrderDetailProvider(widget.orderId));
       ref.invalidate(riderDeliveriesProvider);
       if (!mounted) return;
-      if (toStatus == OrderStatus.delivered) {
+      if (success != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Marked delivered')),
+          SnackBar(content: Text(success)),
         );
-        context.go('/rider');
       }
     } catch (e) {
       if (!mounted) return;
@@ -47,6 +43,31 @@ class _RiderOrderDetailScreenState
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _accept() async {
+    await _run(
+      () async {
+        await ref.read(riderRepositoryProvider).acceptOrder(widget.orderId);
+      },
+      success: 'Order accepted',
+    );
+  }
+
+  Future<void> _advance(String toStatus, String currentStatus) async {
+    await _run(
+      () async {
+        await ref.read(riderRepositoryProvider).patchStatus(
+              orderId: widget.orderId,
+              toStatus: toStatus,
+              currentStatus: currentStatus,
+            );
+        if (toStatus == OrderStatus.delivered && mounted) {
+          context.go('/rider');
+        }
+      },
+      success: toStatus == OrderStatus.delivered ? 'Marked delivered' : null,
+    );
   }
 
   @override
@@ -77,7 +98,11 @@ class _RiderOrderDetailScreenState
                     ref.invalidate(riderOrderDetailProvider(widget.orderId)),
               ),
               data: (order) {
+                final needsAccept = order.status == OrderStatus.readyForPickup &&
+                    !order.hasAssignedRider;
                 final next = OrderStatus.riderNextStatus(order.status);
+                final canPickup = order.status == OrderStatus.readyForPickup &&
+                    order.hasAssignedRider;
                 final cod = order.codLabel;
 
                 return ListView(
@@ -93,6 +118,7 @@ class _RiderOrderDetailScreenState
                     Text(
                       [
                         OrderStatus.label(order.status),
+                        if (order.hasAssignedRider) 'Assigned to you',
                         order.customerName ?? 'Customer',
                         order.totalLabel,
                       ].join(' · '),
@@ -136,14 +162,31 @@ class _RiderOrderDetailScreenState
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 8),
-                    if (next != null)
+                    if (needsAccept)
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _accept,
+                        icon: const Icon(Icons.handshake_outlined),
+                        label: const Text('Accept order'),
+                      )
+                    else if (canPickup)
                       FilledButton(
-                        onPressed: _busy ? null : () => _advance(next),
-                        child: Text(
-                          next == OrderStatus.outForDelivery
-                              ? 'Start delivery (Out for delivery)'
-                              : 'Mark delivered',
-                        ),
+                        onPressed: _busy
+                            ? null
+                            : () => _advance(
+                                  OrderStatus.outForDelivery,
+                                  order.status,
+                                ),
+                        child: const Text('Start delivery (Out for delivery)'),
+                      )
+                    else if (next == OrderStatus.delivered)
+                      FilledButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _advance(
+                                  OrderStatus.delivered,
+                                  order.status,
+                                ),
+                        child: const Text('Mark delivered'),
                       )
                     else
                       Text(
